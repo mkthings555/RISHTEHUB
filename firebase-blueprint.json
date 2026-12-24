@@ -1,0 +1,164 @@
+{
+  "entities": {
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Public-safe matrimony profile card for discovery. Strictly excludes PII (phone, email, address).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the profile owner." },
+        "displayName": { "type": "string", "description": "Display name of the member." },
+        "age": { "type": "integer", "description": "Age in years (18-90)." },
+        "gender": { "type": "string", "enum": ["BRIDE", "GROOM", "OTHER"] },
+        "profileFor": { "type": "string", "enum": ["SELF", "SON", "DAUGHTER", "SIBLING", "FRIEND"] },
+        "motherTongue": { "type": "string", "description": "Primary Indian language spoken." },
+        "city": { "type": "string", "description": "Current city of residence." },
+        "state": { "type": "string", "description": "State or UT in India." },
+        "education": { "type": "string", "description": "Highest qualification." },
+        "profession": { "type": "string", "description": "Occupation or career role." },
+        "incomeRange": { "type": "string", "description": "Optional annual income band." },
+        "maritalStatus": { "type": "string", "enum": ["NEVER_MARRIED", "DIVORCED", "WIDOWED", "AWAITING_DIVORCE"] },
+        "heightCm": { "type": "integer", "description": "Height in centimeters (120-220)." },
+        "diet": { "type": "string", "description": "Dietary preference." },
+        "community": { "type": "string", "description": "Optional cultural heritage or community." },
+        "familyType": { "type": "string", "description": "Joint or nuclear family value." },
+        "bio": { "type": "string", "description": "About me and family story." },
+        "avatarKey": { "type": "string", "description": "Predefined avatar style key." },
+        "interests": { "type": "array", "description": "Up to 8 interest tags." },
+        "partnerPrefLanguages": { "type": "array", "description": "Up to 5 preferred partner languages." },
+        "partnerPrefCities": { "type": "array", "description": "Up to 5 preferred partner cities." },
+        "verifiedProfile": { "type": "boolean", "description": "System-managed verification flag; defaults to false." },
+        "membershipBadge": { "type": "string", "enum": ["FREE", "TRIAL", "MONTHLY_59", "MONTHLY_129", "YEARLY_999"] },
+        "visibility": { "type": "string", "enum": ["VISIBLE", "HIDDEN"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "age", "gender", "profileFor", "motherTongue", "city", "state", "education", "profession", "maritalStatus", "verifiedProfile", "membershipBadge", "visibility", "createdAt", "updatedAt"]
+    },
+    "ContactInfo": {
+      "title": "ContactInfo",
+      "description": "Strictly private PII document holding phone and email, accessible only by the owner.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "familyPhone": { "type": "string" },
+        "contactPref": { "type": "string", "enum": ["BOTH", "CALL", "EMAIL", "FAMILY_FIRST"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "phone", "email", "contactPref", "createdAt", "updatedAt"]
+    },
+    "AccountSubscription": {
+      "title": "AccountSubscription",
+      "description": "Strictly private 7-day trial and membership plan state.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "planCode": { "type": "string", "enum": ["TRIAL_7D", "FIRST_MONTH_59", "STANDARD_129", "YEARLY_999", "EXPIRED"] },
+        "monthsCompleted": { "type": "integer" },
+        "trialStartedAt": { "type": "string", "format": "date-time" },
+        "planStartedAt": { "type": "string", "format": "date-time" },
+        "autoRenew": { "type": "boolean" },
+        "contactViewsUsed": { "type": "integer" },
+        "demoModeNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "planCode", "monthsCompleted", "trialStartedAt", "planStartedAt", "autoRenew", "contactViewsUsed", "createdAt", "updatedAt"]
+    },
+    "SharedContact": {
+      "title": "SharedContact",
+      "description": "Consent-gated contact card shared by owner with one specific accepted match.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "peerUid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "familyPhone": { "type": "string" },
+        "contactPref": { "type": "string", "enum": ["BOTH", "CALL", "EMAIL", "FAMILY_FIRST"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "peerUid", "displayName", "phone", "email", "contactPref", "createdAt", "updatedAt"]
+    },
+    "ShortlistItem": {
+      "title": "ShortlistItem",
+      "description": "Private shortlisted match bookmark with family notes.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "targetUserId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "age": { "type": "integer" },
+        "city": { "type": "string" },
+        "state": { "type": "string" },
+        "motherTongue": { "type": "string" },
+        "profession": { "type": "string" },
+        "avatarKey": { "type": "string" },
+        "gender": { "type": "string" },
+        "familyNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "targetUserId", "displayName", "age", "city", "state", "motherTongue", "profession", "avatarKey", "gender", "createdAt", "updatedAt"]
+    },
+    "InterestRequest": {
+      "title": "InterestRequest",
+      "description": "Mutual Rishta interest request between two members.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string" },
+        "receiverId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "senderName": { "type": "string" },
+        "senderAge": { "type": "integer" },
+        "senderCity": { "type": "string" },
+        "senderLanguage": { "type": "string" },
+        "senderProfession": { "type": "string" },
+        "senderAvatarKey": { "type": "string" },
+        "receiverName": { "type": "string" },
+        "receiverAge": { "type": "integer" },
+        "receiverCity": { "type": "string" },
+        "receiverLanguage": { "type": "string" },
+        "receiverProfession": { "type": "string" },
+        "receiverAvatarKey": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "DECLINED"] },
+        "message": { "type": "string" },
+        "senderContactShared": { "type": "boolean" },
+        "receiverContactShared": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "receiverId", "memberUids", "senderName", "senderAge", "senderCity", "senderLanguage", "senderProfession", "senderAvatarKey", "receiverName", "receiverAge", "receiverCity", "receiverLanguage", "receiverProfession", "receiverAvatarKey", "status", "senderContactShared", "receiverContactShared", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/profiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Public-safe matrimony profile cards indexed for pan-India discovery."
+    },
+    "/users/{userId}/private/contact": {
+      "schema": { "$ref": "#/entities/ContactInfo" },
+      "description": "Owner-only private contact details (phone and email)."
+    },
+    "/users/{userId}/private/account": {
+      "schema": { "$ref": "#/entities/AccountSubscription" },
+      "description": "Owner-only 7-day trial and membership billing state."
+    },
+    "/users/{userId}/shared_contacts/{peerUid}": {
+      "schema": { "$ref": "#/entities/SharedContact" },
+      "description": "Consent-gated contact cards readable only by the owner and target peer."
+    },
+    "/users/{userId}/shortlist/{targetUserId}": {
+      "schema": { "$ref": "#/entities/ShortlistItem" },
+      "description": "Owner-only shortlisted profiles and private family notes."
+    },
+    "/interests/{interestId}": {
+      "schema": { "$ref": "#/entities/InterestRequest" },
+      "description": "Mutual Rishta interest requests between two signed-in members."
+    }
+  }
+}

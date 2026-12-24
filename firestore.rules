@@ -1,0 +1,383 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Global Hardened Primitives ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidStringList(val, maxItems, maxItemLen) {
+      return val is list &&
+             val.size() <= maxItems &&
+             (val.size() == 0 || (val[0] is string && val[0].size() <= maxItemLen));
+    }
+
+    function isValidTimestamp(val) {
+      return val is timestamp && val <= request.time;
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             isBoundedString(data.displayName, 2, 60) &&
+             data.age is int && data.age >= 18 && data.age <= 90 &&
+             data.gender in ['BRIDE', 'GROOM', 'OTHER'] &&
+             data.profileFor in ['SELF', 'SON', 'DAUGHTER', 'SIBLING', 'FRIEND'] &&
+             isBoundedString(data.motherTongue, 2, 40) &&
+             isBoundedString(data.city, 2, 50) &&
+             isBoundedString(data.state, 2, 50) &&
+             isBoundedString(data.education, 2, 80) &&
+             isBoundedString(data.profession, 2, 80) &&
+             data.maritalStatus in ['NEVER_MARRIED', 'DIVORCED', 'WIDOWED', 'AWAITING_DIVORCE'] &&
+             data.verifiedProfile is bool &&
+             data.membershipBadge in ['FREE', 'TRIAL', 'MONTHLY_59', 'MONTHLY_129', 'YEARLY_999'] &&
+             data.visibility in ['VISIBLE', 'HIDDEN'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt) &&
+             (!('incomeRange' in data) || isBoundedString(data.incomeRange, 0, 40)) &&
+             (!('heightCm' in data) || (data.heightCm is int && data.heightCm >= 120 && data.heightCm <= 220)) &&
+             (!('diet' in data) || isBoundedString(data.diet, 0, 32)) &&
+             (!('community' in data) || isBoundedString(data.community, 0, 50)) &&
+             (!('familyType' in data) || isBoundedString(data.familyType, 0, 40)) &&
+             (!('bio' in data) || isBoundedString(data.bio, 0, 500)) &&
+             (!('avatarKey' in data) || isBoundedString(data.avatarKey, 0, 40)) &&
+             (!('interests' in data) || isValidStringList(data.interests, 8, 32)) &&
+             (!('partnerPrefLanguages' in data) || isValidStringList(data.partnerPrefLanguages, 5, 40)) &&
+             (!('partnerPrefCities' in data) || isValidStringList(data.partnerPrefCities, 5, 50));
+    }
+
+    function isValidContactInfo(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             isBoundedString(data.phone, 0, 20) &&
+             isBoundedString(data.email, 0, 120) &&
+             data.contactPref in ['BOTH', 'CALL', 'EMAIL', 'FAMILY_FIRST'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt) &&
+             (!('familyPhone' in data) || isBoundedString(data.familyPhone, 0, 20));
+    }
+
+    function isValidAccount(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.planCode in ['TRIAL_7D', 'FIRST_MONTH_59', 'STANDARD_129', 'YEARLY_999', 'EXPIRED'] &&
+             data.monthsCompleted is int && data.monthsCompleted >= 0 && data.monthsCompleted <= 120 &&
+             isValidTimestamp(data.trialStartedAt) &&
+             isValidTimestamp(data.planStartedAt) &&
+             data.autoRenew is bool &&
+             data.contactViewsUsed is int && data.contactViewsUsed >= 0 && data.contactViewsUsed <= 10000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt) &&
+             (!('demoModeNote' in data) || isBoundedString(data.demoModeNote, 0, 120));
+    }
+
+    function isValidSharedContact(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.peerUid is string && data.peerUid.size() >= 1 && data.peerUid.size() <= 128 &&
+             isBoundedString(data.displayName, 2, 60) &&
+             isBoundedString(data.phone, 0, 20) &&
+             isBoundedString(data.email, 0, 120) &&
+             data.contactPref in ['BOTH', 'CALL', 'EMAIL', 'FAMILY_FIRST'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt) &&
+             (!('familyPhone' in data) || isBoundedString(data.familyPhone, 0, 20));
+    }
+
+    function isValidShortlistItem(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.targetUserId is string && data.targetUserId.size() >= 1 && data.targetUserId.size() <= 128 &&
+             isBoundedString(data.displayName, 2, 60) &&
+             data.age is int && data.age >= 18 && data.age <= 90 &&
+             isBoundedString(data.city, 1, 50) &&
+             isBoundedString(data.state, 1, 50) &&
+             isBoundedString(data.motherTongue, 1, 40) &&
+             isBoundedString(data.profession, 1, 80) &&
+             isBoundedString(data.avatarKey, 0, 40) &&
+             isBoundedString(data.gender, 1, 20) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt) &&
+             (!('familyNote' in data) || isBoundedString(data.familyNote, 0, 300));
+    }
+
+    function isValidInterest(data) {
+      return data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+             data.receiverId is string && data.receiverId.size() >= 1 && data.receiverId.size() <= 128 &&
+             data.senderId != data.receiverId &&
+             data.memberUids is list && data.memberUids.size() == 2 &&
+             data.senderId in data.memberUids && data.receiverId in data.memberUids &&
+             isBoundedString(data.senderName, 2, 60) &&
+             data.senderAge is int && data.senderAge >= 18 && data.senderAge <= 90 &&
+             isBoundedString(data.senderCity, 1, 50) &&
+             isBoundedString(data.senderLanguage, 1, 40) &&
+             isBoundedString(data.senderProfession, 1, 80) &&
+             isBoundedString(data.senderAvatarKey, 0, 40) &&
+             isBoundedString(data.receiverName, 2, 60) &&
+             data.receiverAge is int && data.receiverAge >= 18 && data.receiverAge <= 90 &&
+             isBoundedString(data.receiverCity, 1, 50) &&
+             isBoundedString(data.receiverLanguage, 1, 40) &&
+             isBoundedString(data.receiverProfession, 1, 80) &&
+             isBoundedString(data.receiverAvatarKey, 0, 40) &&
+             data.status in ['PENDING', 'ACCEPTED', 'DECLINED'] &&
+             data.senderContactShared is bool &&
+             data.receiverContactShared is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt) &&
+             (!('message' in data) || isBoundedString(data.message, 0, 240));
+    }
+
+    // ---- 1. Public-Safe Discovery Profiles (Zero PII) ----
+    match /profiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) &&
+                    (existing().visibility == 'VISIBLE' || existing().userId == request.auth.uid);
+
+      allow list: if isSignedIn() &&
+                     (resource.data.visibility == 'VISIBLE' || resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidProfile(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().verifiedProfile == false &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'age', 'gender', 'profileFor',
+                         'motherTongue', 'city', 'state', 'education', 'profession',
+                         'maritalStatus', 'verifiedProfile', 'membershipBadge',
+                         'visibility', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'age', 'gender', 'profileFor',
+                         'motherTongue', 'city', 'state', 'education', 'profession',
+                         'incomeRange', 'maritalStatus', 'heightCm', 'diet',
+                         'community', 'familyType', 'bio', 'avatarKey', 'interests',
+                         'partnerPrefLanguages', 'partnerPrefCities', 'verifiedProfile',
+                         'membershipBadge', 'visibility', 'createdAt', 'updatedAt'
+                       ]);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().verifiedProfile == existing().verifiedProfile &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'age', 'gender', 'profileFor', 'motherTongue',
+                         'city', 'state', 'education', 'profession', 'incomeRange',
+                         'maritalStatus', 'heightCm', 'diet', 'community', 'familyType',
+                         'bio', 'avatarKey', 'interests', 'partnerPrefLanguages',
+                         'partnerPrefCities', 'membershipBadge', 'visibility', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    // ---- 2. Strictly Private PII & Membership Account ----
+    match /users/{userId}/private/contact {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidContactInfo(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'phone', 'email', 'contactPref', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'phone', 'email', 'familyPhone', 'contactPref', 'createdAt', 'updatedAt']);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidContactInfo(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'phone', 'email', 'familyPhone', 'contactPref', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    match /users/{userId}/private/account {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidAccount(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'planCode', 'monthsCompleted', 'trialStartedAt',
+                         'planStartedAt', 'autoRenew', 'contactViewsUsed', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'planCode', 'monthsCompleted', 'trialStartedAt',
+                         'planStartedAt', 'autoRenew', 'contactViewsUsed', 'demoModeNote',
+                         'createdAt', 'updatedAt'
+                       ]);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidAccount(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().trialStartedAt == existing().trialStartedAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'planCode', 'monthsCompleted', 'planStartedAt', 'autoRenew',
+                         'contactViewsUsed', 'demoModeNote', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    // ---- 3. Consent-Gated Shared Contacts (1-to-1 peer read only) ----
+    match /users/{userId}/shared_contacts/{peerUid} {
+      allow get: if isSignedIn() && isValidId(userId) && isValidId(peerUid) &&
+                    (request.auth.uid == userId || request.auth.uid == peerUid);
+      allow list: if isOwner(userId) && isValidId(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) && isValidId(peerUid) &&
+                       userId != peerUid &&
+                       isValidSharedContact(incoming()) &&
+                       incoming().ownerId == userId &&
+                       incoming().peerUid == peerUid &&
+                       incoming().keys().hasAll([
+                         'ownerId', 'peerUid', 'displayName', 'phone', 'email',
+                         'contactPref', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'ownerId', 'peerUid', 'displayName', 'phone', 'email',
+                         'familyPhone', 'contactPref', 'createdAt', 'updatedAt'
+                       ]);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) && isValidId(peerUid) &&
+                       isValidSharedContact(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().peerUid == existing().peerUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'phone', 'email', 'familyPhone', 'contactPref', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId) && isValidId(peerUid);
+    }
+
+    // ---- 4. Private Shortlist & Family Notes ----
+    match /users/{userId}/shortlist/{targetUserId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(targetUserId);
+      allow list: if isOwner(userId) && isValidId(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) && isValidId(targetUserId) &&
+                       isValidShortlistItem(incoming()) &&
+                       incoming().userId == userId &&
+                       incoming().targetUserId == targetUserId &&
+                       incoming().keys().hasAll([
+                         'userId', 'targetUserId', 'displayName', 'age', 'city',
+                         'state', 'motherTongue', 'profession', 'avatarKey', 'gender',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'targetUserId', 'displayName', 'age', 'city',
+                         'state', 'motherTongue', 'profession', 'avatarKey', 'gender',
+                         'familyNote', 'createdAt', 'updatedAt'
+                       ]);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) && isValidId(targetUserId) &&
+                       isValidShortlistItem(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().targetUserId == existing().targetUserId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'age', 'city', 'state', 'motherTongue',
+                         'profession', 'avatarKey', 'gender', 'familyNote', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId) && isValidId(targetUserId);
+    }
+
+    // ---- 5. Mutual Rishta Interests ----
+    match /interests/{interestId} {
+      allow get: if isSignedIn() && isValidId(interestId) &&
+                    request.auth.uid in existing().memberUids;
+
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(interestId) &&
+                       isValidInterest(incoming()) &&
+                       incoming().senderId == request.auth.uid &&
+                       interestId == incoming().senderId + '_' + incoming().receiverId &&
+                       incoming().status == 'PENDING' &&
+                       incoming().senderContactShared == false &&
+                       incoming().receiverContactShared == false &&
+                       incoming().keys().hasAll([
+                         'senderId', 'receiverId', 'memberUids',
+                         'senderName', 'senderAge', 'senderCity', 'senderLanguage', 'senderProfession', 'senderAvatarKey',
+                         'receiverName', 'receiverAge', 'receiverCity', 'receiverLanguage', 'receiverProfession', 'receiverAvatarKey',
+                         'status', 'senderContactShared', 'receiverContactShared', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'senderId', 'receiverId', 'memberUids',
+                         'senderName', 'senderAge', 'senderCity', 'senderLanguage', 'senderProfession', 'senderAvatarKey',
+                         'receiverName', 'receiverAge', 'receiverCity', 'receiverLanguage', 'receiverProfession', 'receiverAvatarKey',
+                         'status', 'message', 'senderContactShared', 'receiverContactShared', 'createdAt', 'updatedAt'
+                       ]);
+
+      // Action-based updates with terminal locking on DECLINED
+      allow update: if isSignedIn() &&
+                       isValidId(interestId) &&
+                       isValidInterest(incoming()) &&
+                       existing().status != 'DECLINED' &&
+                       incoming().senderId == existing().senderId &&
+                       incoming().receiverId == existing().receiverId &&
+                       incoming().memberUids == existing().memberUids &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Receiver responds to PENDING interest
+                         (request.auth.uid == existing().receiverId &&
+                          existing().status == 'PENDING' &&
+                          incoming().status in ['ACCEPTED', 'DECLINED'] &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                         // Action 2: Sender shares contact after ACCEPTED
+                         (request.auth.uid == existing().senderId &&
+                          existing().status == 'ACCEPTED' &&
+                          incoming().status == 'ACCEPTED' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['senderContactShared', 'updatedAt'])) ||
+                         // Action 3: Receiver shares contact after ACCEPTED
+                         (request.auth.uid == existing().receiverId &&
+                          existing().status == 'ACCEPTED' &&
+                          incoming().status == 'ACCEPTED' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['receiverContactShared', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(interestId) &&
+                       (request.auth.uid == existing().senderId || request.auth.uid == existing().receiverId);
+    }
+  }
+}

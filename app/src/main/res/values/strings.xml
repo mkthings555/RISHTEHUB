@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">RishteHub</string>
+    <string name="brand_gurmukhi">ਰਿਸ਼ਤੇ ਹੱਬ</string>
+    <string name="brand_tagline">Trusted Bonds Across Every Heart of India</string>
+    <string name="sign_in_google">Continue with Google</string>
+    <string name="nav_discover">Discover</string>
+    <string name="nav_interests">Rishte</string>
+    <string name="nav_membership">Mehfil</string>
+    <string name="nav_profile">Profile</string>
+    <string name="trial_banner_title">7-Day Free Trial Active</string>
+    <string name="pricing_summary">Free for 7 days • ₹59 first month • ₹129/mo after • ₹999/yr</string>
+    <string name="demo_payment_notice">Demo Membership Preview — No real charge is processed.</string>
+    <string name="sample_badge">Sample Preview</string>
+    <string name="privacy_shield_note">Phone and email stay private in your isolated vault and are shared only when you accept a match and approve sharing.</string>
+    <string name="content_desc_hero_welcome">Indian heritage palace courtyard at golden twilight</string>
+    <string name="content_desc_phulkari_banner">Heirloom Punjabi Phulkari silk embroidery</string>
+    <string name="content_desc_avatar">Member portrait</string>
+    <string name="content_desc_brand_logo">RishteHub emblem</string>
+</resources>

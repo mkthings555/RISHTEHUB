@@ -1,0 +1,6 @@
+{
+  "name": "RishteHub",
+  "description": "Heritage Punjabi-inspired pan-India matrimony app connecting hearts across every Indian language and city, with 7-day free trial and premium plans.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
