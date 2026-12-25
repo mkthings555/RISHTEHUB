@@ -3,6 +3,7 @@ package com.example.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AccountSubscription
+import com.example.data.BlockedUser
 import com.example.data.ContactInfo
 import com.example.data.ContactPref
 import com.example.data.DiscoveryFilters
@@ -10,6 +11,7 @@ import com.example.data.IndiaCatalog
 import com.example.data.InterestRequest
 import com.example.data.PlanCode
 import com.example.data.PublicProfile
+import com.example.data.ReportReason
 import com.example.data.SaanjhikaRepository
 import com.example.data.SharedContact
 import com.example.data.ShortlistItem
@@ -88,13 +90,21 @@ class SaanjhikaViewModel(
     val interestsState: StateFlow<UiState<List<InterestRequest>>> =
         repository.observeMyInterests(currentUserId).asUiState("Unable to load interests")
 
-    // Derived filtered discovery list (real Firestore profiles + optional clearly-flagged samples)
+    val blockedUsersState: StateFlow<UiState<List<BlockedUser>>> =
+        repository.observeBlockedUsers(currentUserId).asUiState("Unable to load blocked members")
+
+    // Derived filtered discovery list (excludes self & blocked members; optional clearly-flagged samples)
     val filteredProfiles: StateFlow<List<PublicProfile>> = combine(
         visibleProfilesState,
+        blockedUsersState,
         filters
-    ) { state, f ->
+    ) { state, blockedState, f ->
+        val blockedIds = (blockedState as? UiState.Success)?.data
+            ?.map { it.targetUserId }
+            ?.toSet()
+            ?: emptySet()
         val realProfiles = (state as? UiState.Success)?.data
-            ?.filter { it.userId != currentUserId }
+            ?.filter { it.userId != currentUserId && it.userId !in blockedIds }
             ?: emptyList()
         val combined = if (f.showSamples) {
             realProfiles + IndiaCatalog.SAMPLE_PROFILES
@@ -314,6 +324,76 @@ class SaanjhikaViewModel(
                 }
             }.onFailure { err ->
                 _bannerMessage.value = friendlyFirestoreMessage(err, "Unable to fetch contact details.")
+            }
+        }
+    }
+
+    fun blockUser(candidate: PublicProfile, closeDetail: Boolean = true) {
+        if (candidate.samplePreview) {
+            _bannerMessage.value = "Sample Preview profile — blocking applies to live members."
+            return
+        }
+        val targetId = candidate.userId.ifEmpty { candidate.id }
+        viewModelScope.launch {
+            _isSaving.value = true
+            val res = repository.blockUser(targetId, candidate.displayName)
+            _isSaving.value = false
+            res.onSuccess {
+                if (closeDetail) _selectedProfile.value = null
+                _bannerMessage.value = "${candidate.displayName} has been blocked and hidden from Discover."
+            }.onFailure { err ->
+                _bannerMessage.value = friendlyFirestoreMessage(err, "Could not block member.")
+            }
+        }
+    }
+
+    fun unblockUser(blocked: BlockedUser) {
+        viewModelScope.launch {
+            val res = repository.unblockUser(blocked.targetUserId)
+            res.onSuccess {
+                _bannerMessage.value = "${blocked.displayName} has been unblocked."
+            }.onFailure { err ->
+                _bannerMessage.value = friendlyFirestoreMessage(err, "Could not unblock member.")
+            }
+        }
+    }
+
+    fun reportUser(candidate: PublicProfile, reason: ReportReason, details: String, alsoBlock: Boolean) {
+        if (candidate.samplePreview) {
+            _bannerMessage.value = "Sample Preview profile — reporting applies to live members."
+            return
+        }
+        val targetId = candidate.userId.ifEmpty { candidate.id }
+        viewModelScope.launch {
+            _isSaving.value = true
+            val res = repository.reportUser(targetId, candidate.displayName, reason, details)
+            val blockedOk = if (res.isSuccess && alsoBlock) {
+                val blockRes = repository.blockUser(targetId, candidate.displayName)
+                if (blockRes.isSuccess) _selectedProfile.value = null
+                blockRes.isSuccess
+            } else false
+            _isSaving.value = false
+            res.onSuccess {
+                _bannerMessage.value = when {
+                    alsoBlock && blockedOk -> "Report submitted and ${candidate.displayName} has been blocked."
+                    alsoBlock && !blockedOk -> "Report submitted. Could not block member right now — please try again."
+                    else -> "Thank you — your safety report has been submitted for review."
+                }
+            }.onFailure { err ->
+                _bannerMessage.value = friendlyFirestoreMessage(err, "Could not submit report.")
+            }
+        }
+    }
+
+    fun deleteMyAccount(onDeleted: () -> Unit) {
+        viewModelScope.launch {
+            _isSaving.value = true
+            val res = repository.deleteMyAccountData(currentUserId)
+            _isSaving.value = false
+            res.onSuccess {
+                onDeleted()
+            }.onFailure { err ->
+                _bannerMessage.value = friendlyFirestoreMessage(err, "Could not delete account data.")
             }
         }
     }

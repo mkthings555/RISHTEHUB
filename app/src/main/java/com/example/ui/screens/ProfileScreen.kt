@@ -27,15 +27,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.Policy
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -44,6 +49,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,6 +66,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.AccountSubscription
+import com.example.data.BlockedUser
 import com.example.data.ContactInfo
 import com.example.data.ContactPref
 import com.example.data.Gender
@@ -69,8 +76,10 @@ import com.example.data.MembershipBadge
 import com.example.data.PlanCode
 import com.example.data.ProfileFor
 import com.example.data.PublicProfile
+import com.example.ui.components.DeleteAccountDialog
 import com.example.ui.components.HeritageFilterPill
 import com.example.ui.components.MemberAvatar
+import com.example.ui.components.PrivacyPolicyDialog
 import com.example.ui.components.SearchablePickerDialog
 import com.example.ui.components.shareBiodata
 import java.io.File
@@ -85,9 +94,12 @@ fun ProfileScreen(
     myProfile: PublicProfile?,
     myContact: ContactInfo?,
     account: AccountSubscription?,
+    blockedUsers: List<BlockedUser>,
     isSaving: Boolean,
     onSaveProfile: (PublicProfile) -> Unit,
     onSaveContact: (String, String, String, ContactPref) -> Unit,
+    onUnblockUser: (BlockedUser) -> Unit,
+    onDeleteAccount: (() -> Unit) -> Unit,
     onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
@@ -138,6 +150,8 @@ fun ProfileScreen(
     var showCityPicker by remember { mutableStateOf(false) }
     var showDietMenu by remember { mutableStateOf(false) }
     var showIncomeMenu by remember { mutableStateOf(false) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(myProfile) {
         if (myProfile != null) {
@@ -665,6 +679,120 @@ fun ProfileScreen(
                 }
             }
         }
+
+        // Safety & Legal (Blocked Members, Privacy Policy, Delete Account)
+        item {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Outlined.Policy,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Safety & Legal",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+
+                    // Blocked Members List
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Outlined.Block,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "Blocked Members (${blockedUsers.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        if (blockedUsers.isEmpty()) {
+                            Text(
+                                text = "No members blocked. You can report or block anyone from their Profile Story.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            blockedUsers.forEach { blocked ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(
+                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                            RoundedCornerShape(12.dp)
+                                        )
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = blocked.displayName.ifBlank { "Member" },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    TextButton(
+                                        onClick = { onUnblockUser(blocked) },
+                                        modifier = Modifier.testTag("unblock_user_${blocked.targetUserId}")
+                                    ) {
+                                        Text("Unblock")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    OutlinedButton(
+                        onClick = { showPrivacyDialog = true },
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("privacy_policy_button")
+                    ) {
+                        Icon(Icons.Rounded.Shield, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Privacy Policy & Community Terms")
+                    }
+
+                    OutlinedButton(
+                        onClick = { showDeleteDialog = true },
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.7f)),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("delete_account_button")
+                    ) {
+                        Icon(Icons.Outlined.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Delete My Account")
+                    }
+                }
+            }
+        }
     }
 
     if (showLanguagePicker) {
@@ -684,6 +812,26 @@ fun ProfileScreen(
             selectedValue = city,
             onSelect = { city = it },
             onDismiss = { showCityPicker = false }
+        )
+    }
+
+    if (showPrivacyDialog) {
+        PrivacyPolicyDialog(onDismiss = { showPrivacyDialog = false })
+    }
+
+    if (showDeleteDialog) {
+        DeleteAccountDialog(
+            isDeleting = isSaving,
+            onDismiss = { showDeleteDialog = false },
+            onConfirmDelete = {
+                onDeleteAccount {
+                    runCatching {
+                        if (localPhotoFile.exists()) localPhotoFile.delete()
+                    }
+                    localPhotoPath = null
+                    showDeleteDialog = false
+                }
+            }
         )
     }
 }

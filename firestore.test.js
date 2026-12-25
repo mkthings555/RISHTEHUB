@@ -285,3 +285,41 @@ test("Mutual interests enforce sender/receiver state transitions and terminal DE
     })
   );
 });
+
+test("Blocked users are owner-only and safety reports are create-only confidential records", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB).firestore();
+  const now = new Date(Date.now() - 2000);
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE).collection("blocked").doc(BOB).set({
+      userId: ALICE,
+      targetUserId: BOB,
+      displayName: "Arjun Nair",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE).collection("blocked").doc(BOB).get()
+  );
+
+  // Confidential report create allowed, read/update/delete denied
+  await assertSucceeds(
+    aliceDb.collection("reports").doc("rep_alice_bob_1").set({
+      reporterId: ALICE,
+      targetUserId: BOB,
+      targetName: "Arjun Nair",
+      reason: "SPAM_SCAM",
+      details: "Asked for money transfer",
+      status: "OPEN",
+      createdAt: now,
+    })
+  );
+  await assertFails(aliceDb.collection("reports").doc("rep_alice_bob_1").get());
+  await assertFails(aliceDb.collection("reports").get());
+  await assertFails(
+    aliceDb.collection("reports").doc("rep_alice_bob_1").delete()
+  );
+});
+

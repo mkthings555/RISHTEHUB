@@ -133,6 +133,34 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["senderId", "receiverId", "memberUids", "senderName", "senderAge", "senderCity", "senderLanguage", "senderProfession", "senderAvatarKey", "receiverName", "receiverAge", "receiverCity", "receiverLanguage", "receiverProfession", "receiverAvatarKey", "status", "senderContactShared", "receiverContactShared", "createdAt", "updatedAt"]
+    },
+    "BlockedUser": {
+      "title": "BlockedUser",
+      "description": "Owner-only blocked member record used to hide profiles from Discover.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "targetUserId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "targetUserId", "displayName", "createdAt", "updatedAt"]
+    },
+    "SafetyReport": {
+      "title": "SafetyReport",
+      "description": "Confidential safety report submitted by a signed-in user for moderation review.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string" },
+        "targetUserId": { "type": "string" },
+        "targetName": { "type": "string" },
+        "reason": { "type": "string", "enum": ["FAKE_PROFILE", "INAPPROPRIATE", "SPAM_SCAM", "HARASSMENT", "OTHER"] },
+        "details": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "targetUserId", "targetName", "reason", "status", "createdAt"]
     }
   },
   "firestore": {
@@ -155,6 +183,14 @@
     "/users/{userId}/shortlist/{targetUserId}": {
       "schema": { "$ref": "#/entities/ShortlistItem" },
       "description": "Owner-only shortlisted profiles and private family notes."
+    },
+    "/users/{userId}/blocked/{targetUserId}": {
+      "schema": { "$ref": "#/entities/BlockedUser" },
+      "description": "Owner-only blocked member list for personal safety filtering."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/SafetyReport" },
+      "description": "Write-only confidential safety reports submitted for moderation review."
     },
     "/interests/{interestId}": {
       "schema": { "$ref": "#/entities/InterestRequest" },

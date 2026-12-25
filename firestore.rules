@@ -149,6 +149,26 @@ service cloud.firestore {
              (!('message' in data) || isBoundedString(data.message, 0, 240));
     }
 
+    function isValidBlockedUser(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.targetUserId is string && data.targetUserId.size() >= 1 && data.targetUserId.size() <= 128 &&
+             data.userId != data.targetUserId &&
+             isBoundedString(data.displayName, 1, 60) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSafetyReport(data) {
+      return data.reporterId is string && data.reporterId.size() >= 1 && data.reporterId.size() <= 128 &&
+             data.targetUserId is string && data.targetUserId.size() >= 1 && data.targetUserId.size() <= 128 &&
+             data.reporterId != data.targetUserId &&
+             isBoundedString(data.targetName, 1, 60) &&
+             data.reason in ['FAKE_PROFILE', 'INAPPROPRIATE', 'SPAM_SCAM', 'HARASSMENT', 'OTHER'] &&
+             data.status == 'OPEN' &&
+             isValidTimestamp(data.createdAt) &&
+             (!('details' in data) || isBoundedString(data.details, 0, 300));
+    }
+
     // ---- 1. Public-Safe Discovery Profiles (Zero PII) ----
     match /profiles/{userId} {
       allow get: if isSignedIn() && isValidId(userId) &&
@@ -378,6 +398,44 @@ service cloud.firestore {
 
       allow delete: if isSignedIn() && isValidId(interestId) &&
                        (request.auth.uid == existing().senderId || request.auth.uid == existing().receiverId);
+    }
+
+    // ---- 6. Owner-Only Blocked Members List ----
+    match /users/{userId}/blocked/{targetUserId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(targetUserId);
+      allow list: if isOwner(userId) && isValidId(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) && isValidId(targetUserId) &&
+                       userId != targetUserId &&
+                       isValidBlockedUser(incoming()) &&
+                       incoming().userId == userId &&
+                       incoming().targetUserId == targetUserId &&
+                       incoming().keys().hasAll(['userId', 'targetUserId', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'targetUserId', 'displayName', 'createdAt', 'updatedAt']);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) && isValidId(targetUserId) &&
+                       isValidBlockedUser(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().targetUserId == existing().targetUserId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId) && isValidId(targetUserId);
+    }
+
+    // ---- 7. Confidential Safety Reports (create-only by reporter) ----
+    match /reports/{reportId} {
+      allow get, list: if false;
+      allow update, delete: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       isValidSafetyReport(incoming()) &&
+                       incoming().reporterId == request.auth.uid &&
+                       incoming().keys().hasAll(['reporterId', 'targetUserId', 'targetName', 'reason', 'status', 'createdAt']) &&
+                       incoming().keys().hasOnly(['reporterId', 'targetUserId', 'targetName', 'reason', 'details', 'status', 'createdAt']);
     }
   }
 }

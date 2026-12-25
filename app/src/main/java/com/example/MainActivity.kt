@@ -160,6 +160,7 @@ private fun SaanjhikaMainShell(
     val filteredProfiles by viewModel.filteredProfiles.collectAsStateWithLifecycle()
     val shortlistState by viewModel.shortlistState.collectAsStateWithLifecycle()
     val interestsState by viewModel.interestsState.collectAsStateWithLifecycle()
+    val blockedUsersState by viewModel.blockedUsersState.collectAsStateWithLifecycle()
     val filters by viewModel.filters.collectAsStateWithLifecycle()
     val greetingLanguage by viewModel.greetingLanguage.collectAsStateWithLifecycle()
     val selectedProfile by viewModel.selectedProfile.collectAsStateWithLifecycle()
@@ -172,6 +173,7 @@ private fun SaanjhikaMainShell(
     val myAccount = (myAccountState as? UiState.Success)?.data
     val shortlist = (shortlistState as? UiState.Success)?.data ?: emptyList()
     val interests = (interestsState as? UiState.Success)?.data ?: emptyList()
+    val blockedUsers = (blockedUsersState as? UiState.Success)?.data ?: emptyList()
     val pendingReceivedCount = remember(interests, currentUserId) {
         interests.count { it.receiverId == currentUserId && it.status == InterestStatus.PENDING.name }
     }
@@ -207,7 +209,11 @@ private fun SaanjhikaMainShell(
             onToggleShortlist = { viewModel.toggleShortlist(detailCandidate) },
             onSendInterest = { msg -> viewModel.sendInterest(detailCandidate, msg) },
             onShareMyContact = { req -> viewModel.shareMyContact(req) },
-            onLoadPeerContact = viewModel::loadPeerContact
+            onLoadPeerContact = viewModel::loadPeerContact,
+            onReportUser = { reason, details, alsoBlock ->
+                viewModel.reportUser(detailCandidate, reason, details, alsoBlock)
+            },
+            onBlockUser = { viewModel.blockUser(detailCandidate, closeDetail = true) }
         )
         return
     }
@@ -333,9 +339,17 @@ private fun SaanjhikaMainShell(
                             myProfile = myProfile,
                             myContact = myContact,
                             account = myAccount,
+                            blockedUsers = blockedUsers,
                             isSaving = isSaving,
                             onSaveProfile = { profile -> viewModel.saveProfile(profile) },
                             onSaveContact = viewModel::saveContact,
+                            onUnblockUser = viewModel::unblockUser,
+                            onDeleteAccount = { onLocalCleanup ->
+                                viewModel.deleteMyAccount {
+                                    onLocalCleanup()
+                                    signOutSafely(credentialManager, scope)
+                                }
+                            },
                             onSignOut = {
                                 signOutSafely(credentialManager, scope)
                             }

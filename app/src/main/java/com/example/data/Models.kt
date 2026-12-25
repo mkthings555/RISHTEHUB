@@ -249,3 +249,41 @@ data class DiscoveryFilters(
     val maxAge: Int = 60,
     val showSamples: Boolean = false
 )
+
+enum class ReportReason(val label: String) {
+    FAKE_PROFILE("Fake / Misleading Profile"),
+    INAPPROPRIATE("Inappropriate Content"),
+    SPAM_SCAM("Spam or Financial Scam"),
+    HARASSMENT("Harassment or Disrespect"),
+    OTHER("Other Safety Concern");
+
+    companion object {
+        fun safeParse(raw: String?): ReportReason =
+            entries.firstOrNull { it.name == raw } ?: OTHER
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class BlockedUser(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val targetUserId: String = "",
+    val displayName: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class SafetyReport(
+    @DocumentId val id: String = "",
+    val reporterId: String = "",
+    val targetUserId: String = "",
+    val targetName: String = "",
+    val reason: String = ReportReason.OTHER.name,
+    val details: String = "",
+    val status: String = "OPEN",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+

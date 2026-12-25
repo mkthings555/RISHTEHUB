@@ -576,4 +576,170 @@ class SaanjhikaRepository(
             Result.failure(e)
         }
     }
+
+    // ---- In-App Safety: Block, Unblock, Report, Account Deletion ----
+
+    fun observeBlockedUsers(userId: String): Flow<List<BlockedUser>> = flow {
+        val uid = requireUid()
+        check(uid == userId) { "Session mismatch" }
+        val path = "users/$userId/blocked"
+        emitAll(
+            db.collection("users").document(userId).collection("blocked")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(
+                        BlockedUser::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                }
+                .logAndRethrow(OperationType.LIST, path, uid)
+        )
+    }
+
+    suspend fun blockUser(targetUserId: String, displayName: String): Result<Unit> {
+        val safeTarget = targetUserId.trim()
+        val path = "users/${auth.currentUser?.uid ?: "unauth"}/blocked/$safeTarget"
+        return try {
+            val uid = requireUid()
+            require(safeTarget.isNotBlank() && safeTarget != uid) { "Invalid member selected." }
+            val ref = db.collection("users").document(uid).collection("blocked").document(safeTarget)
+            val existing = ref.get().await()
+            val cleanName = displayName.trim().ifEmpty { "Member" }.take(60)
+            if (existing.exists()) {
+                ref.update(
+                    mapOf(
+                        "displayName" to cleanName,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                ref.set(
+                    mapOf(
+                        "userId" to uid,
+                        "targetUserId" to safeTarget,
+                        "displayName" to cleanName,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            // Best-effort removal from shortlist if present
+            runCatching {
+                db.collection("users").document(uid).collection("shortlist").document(safeTarget)
+                    .delete().await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun unblockUser(targetUserId: String): Result<Unit> {
+        val safeTarget = targetUserId.trim()
+        val path = "users/${auth.currentUser?.uid ?: "unauth"}/blocked/$safeTarget"
+        return try {
+            val uid = requireUid()
+            db.collection("users").document(uid).collection("blocked").document(safeTarget)
+                .delete()
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun reportUser(
+        targetUserId: String,
+        targetName: String,
+        reason: ReportReason,
+        details: String
+    ): Result<Unit> {
+        val safeTarget = targetUserId.trim()
+        val path = "reports"
+        return try {
+            val uid = requireUid()
+            require(safeTarget.isNotBlank() && safeTarget != uid) { "Invalid member selected." }
+            val reportId = "rep_${uid.take(20).replace(Regex("[^a-zA-Z0-9_-]"), "")}_${System.currentTimeMillis()}"
+            val cleanName = targetName.trim().ifEmpty { "Member" }.take(60)
+            val cleanDetails = details.trim().take(300)
+            val payload = mutableMapOf<String, Any>(
+                "reporterId" to uid,
+                "targetUserId" to safeTarget,
+                "targetName" to cleanName,
+                "reason" to reason.name,
+                "status" to "OPEN",
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+            if (cleanDetails.isNotEmpty()) {
+                payload["details"] = cleanDetails
+            }
+            db.collection(path).document(reportId).set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Deletes the authenticated user's profile, private contact/account records,
+     * shortlist, blocked list, shared contacts, and mutual interest entries.
+     * Also attempts to remove the Firebase Auth user record if the sign-in session is recent.
+     * Returns true if Auth account was also deleted, false if only data was wiped and sign-out is needed.
+     */
+    suspend fun deleteMyAccountData(userId: String): Result<Boolean> {
+        val path = "users/$userId"
+        return try {
+            val uid = requireUid()
+            check(uid == userId) { "Session mismatch" }
+
+            // Delete subcollections owned by the user
+            val userDoc = db.collection("users").document(uid)
+            for (sub in listOf("shortlist", "blocked", "shared_contacts")) {
+                val snap = userDoc.collection(sub).get().await()
+                for (doc in snap.documents) {
+                    doc.reference.delete().await()
+                }
+            }
+
+            // Delete mutual interests involving the user
+            val interestsSnap = db.collection("interests")
+                .whereArrayContains("memberUids", uid)
+                .get()
+                .await()
+            for (doc in interestsSnap.documents) {
+                doc.reference.delete().await()
+            }
+
+            // Delete private vault docs and public discovery profile
+            userDoc.collection("private").document("contact").delete().await()
+            userDoc.collection("private").document("account").delete().await()
+            db.collection("profiles").document(uid).delete().await()
+
+            // Best-effort Firebase Auth record deletion (succeeds when sign-in is recent)
+            val authDeleted = try {
+                auth.currentUser?.delete()?.await()
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            Result.success(authDeleted)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
 }
+

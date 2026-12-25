@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.Share
@@ -67,11 +68,13 @@ import com.example.data.InterestStatus
 import com.example.data.MaritalStatus
 import com.example.data.ProfileFor
 import com.example.data.PublicProfile
+import com.example.data.ReportReason
 import com.example.data.SharedContact
 import com.example.ui.components.BadgeChip
 import com.example.ui.components.MemberAvatar
 import com.example.ui.components.MembershipCrownBadge
 import com.example.ui.components.PhulkariDivider
+import com.example.ui.components.ReportBlockDialog
 import com.example.ui.components.SaanjhScoreRing
 import com.example.ui.components.VerifiedSeal
 import com.example.ui.components.shareBiodata
@@ -89,7 +92,9 @@ fun MatchDetailScreen(
     onToggleShortlist: () -> Unit,
     onSendInterest: (String) -> Unit,
     onShareMyContact: (InterestRequest) -> Unit,
-    onLoadPeerContact: (String) -> Unit
+    onLoadPeerContact: (String) -> Unit,
+    onReportUser: (ReportReason, String, Boolean) -> Unit,
+    onBlockUser: () -> Unit
 ) {
     BackHandler(onBack = onBack)
 
@@ -101,6 +106,7 @@ fun MatchDetailScreen(
     var greetingNote by remember {
         mutableStateOf("Sat Sri Akal / Namaste! Our families would love to connect.")
     }
+    var showSafetyDialog by remember { mutableStateOf(false) }
 
     val isSender = interest?.senderId == currentUserId
     val peerSharedFlag = if (interest != null) {
@@ -140,6 +146,16 @@ fun MatchDetailScreen(
                 color = MaterialTheme.colorScheme.onBackground
             )
             Row {
+                IconButton(
+                    onClick = { showSafetyDialog = true },
+                    modifier = Modifier.testTag("detail_report_block_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Flag,
+                        contentDescription = "Report or block member",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 IconButton(onClick = { shareBiodata(context, candidate, null) }) {
                     Icon(Icons.Outlined.Share, contentDescription = "Share biodata")
                 }
@@ -495,8 +511,40 @@ fun MatchDetailScreen(
                 }
             }
 
+            Spacer(Modifier.height(4.dp))
+            OutlinedButton(
+                onClick = { showSafetyDialog = true },
+                shape = RoundedCornerShape(50),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("detail_safety_bottom_button")
+            ) {
+                Icon(
+                    Icons.Outlined.Flag,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Report or Block Member",
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
             Spacer(Modifier.height(18.dp))
         }
+    }
+
+    if (showSafetyDialog) {
+        ReportBlockDialog(
+            memberName = candidate.displayName,
+            isSample = candidate.samplePreview,
+            onDismiss = { showSafetyDialog = false },
+            onSubmitReport = onReportUser,
+            onBlockOnly = onBlockUser
+        )
     }
 }
 

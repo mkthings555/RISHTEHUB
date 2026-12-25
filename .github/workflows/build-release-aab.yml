@@ -1,0 +1,115 @@
+name: Build RishteHub Release AAB
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-release-aab:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Restore & verify Firebase config
+        env:
+          GS_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          FS_DB_ID: ${{ secrets.FIRESTORE_DATABASE_ID }}
+        run: |
+          if [ ! -f app/google-services.json ] && [ -n "$GS_JSON" ]; then
+            printf '%s\n' "$GS_JSON" > app/google-services.json
+            echo "Restored app/google-services.json from GitHub secret."
+          fi
+
+          if [ ! -f app/google-services.json ]; then
+            echo "::error::app/google-services.json is missing! Add Repository Secret GOOGLE_SERVICES_JSON (Settings -> Secrets and variables -> Actions)."
+            exit 1
+          fi
+
+          if [ ! -f app/src/main/res/values/firebase_applet_config.xml ] && [ -n "$FS_DB_ID" ]; then
+            cat > app/src/main/res/values/firebase_applet_config.xml <<XML
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="firestore_database_id" translatable="false">$FS_DB_ID</string>
+          </resources>
+          XML
+            echo "Restored firebase_applet_config.xml from GitHub secret."
+          fi
+
+          if [ ! -f app/src/main/res/values/firebase_applet_config.xml ]; then
+            echo "::error::app/src/main/res/values/firebase_applet_config.xml is missing! Add Repository Secret FIRESTORE_DATABASE_ID."
+            exit 1
+          fi
+
+      - name: Decode & verify Release Upload Keystore
+        env:
+          REL_KS_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          REL_STORE_PASS: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          REL_KEY_PASS: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$REL_KS_B64" ] || [ -z "$REL_STORE_PASS" ] || [ -z "$REL_KEY_PASS" ]; then
+            echo "::error::Missing Release signing secrets! Add RELEASE_KEYSTORE_BASE64, RELEASE_STORE_PASSWORD, and RELEASE_KEY_PASSWORD in GitHub Settings -> Secrets and variables -> Actions. Ensure the keystore alias is 'upload' (matching app/build.gradle.kts)."
+            exit 1
+          fi
+
+          printf '%s' "$REL_KS_B64" | tr -d '\n\r ' | base64 -d > my-upload-key.jks
+
+          if ! keytool -list -keystore my-upload-key.jks -storepass "$REL_STORE_PASS" -alias upload > /dev/null 2>&1; then
+            echo "::error::Could not unlock alias 'upload' in my-upload-key.jks. Verify RELEASE_STORE_PASSWORD and that your keystore uses alias 'upload'."
+            exit 1
+          fi
+
+          echo "### RishteHub Release Upload Key Fingerprints" >> "$GITHUB_STEP_SUMMARY"
+          echo "Add these SHA-1 / SHA-256 fingerprints to Firebase Console (com.aistudio.saanjhika.kmpqrz) before publishing." >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          keytool -list -v -keystore my-upload-key.jks -alias upload -storepass "$REL_STORE_PASS" -keypass "$REL_KEY_PASS" | grep -E "SHA1:|SHA256:|SHA-1:|SHA-256:" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Accept Android SDK licenses & install required SDK
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0" || true
+          "$SDKMANAGER" "platforms;android-37" || true
+
+      - name: Prepare .env file if missing
+        run: |
+          if [ ! -f .env ] && [ -f .env.example ]; then
+            cp .env.example .env
+          fi
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x ./gradlew
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build Signed Release AAB
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: ./gradlew :app:bundleRelease --no-daemon
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f my-upload-key.jks
+
+      - name: Upload RishteHub Release AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: RishteHub-Release-AAB
+          path: app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+          retention-days: 30
