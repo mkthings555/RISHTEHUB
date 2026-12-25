@@ -110,13 +110,22 @@ fun onGoogleSignInClicked(
                 onAuthError("Unexpected sign-in credential received.")
             }
         } catch (e: GetCredentialCancellationException) {
-            Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.type} / ${e.errorMessage}", e)
+            val detail = e.errorMessage?.toString()?.takeIf { it.isNotBlank() }
+                ?: e.localizedMessage?.takeIf { it.isNotBlank() }
+                ?: "Sign-in sheet closed"
+            onAuthError("Sign-in stopped: $detail")
+        } catch (e: androidx.credentials.exceptions.NoCredentialException) {
+            Log.e("Auth", "No Google credential available: ${e.type} / ${e.errorMessage}", e)
+            onAuthError("No Google account available: ${e.errorMessage ?: e.localizedMessage ?: "Check Google Play Services."}")
+        } catch (e: androidx.credentials.exceptions.GetCredentialException) {
+            Log.e("Auth", "CredentialManager error: ${e.type} / ${e.errorMessage}", e)
+            onAuthError("Google Sign-In error (${e.type}): ${e.errorMessage ?: e.localizedMessage ?: "Please try again."}")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "Sign in failed. Please try again.")
+            onAuthError("${e.javaClass.simpleName}: ${e.localizedMessage ?: "Sign in failed. Please try again."}")
         }
     }
 }
