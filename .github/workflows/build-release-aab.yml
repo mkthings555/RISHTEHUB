@@ -84,9 +84,17 @@ jobs:
           "$SDKMANAGER" "platforms;android-37" || true
 
       - name: Prepare .env file if missing
+        env:
+          RZP_KEY_ID: ${{ secrets.RAZORPAY_KEY_ID }}
         run: |
           if [ ! -f .env ] && [ -f .env.example ]; then
             cp .env.example .env
+          fi
+          if [ -n "$RZP_KEY_ID" ]; then
+            grep -v '^RAZORPAY_KEY_ID=' .env > .env.tmp || true
+            mv .env.tmp .env
+            printf 'RAZORPAY_KEY_ID=%s\n' "$RZP_KEY_ID" >> .env
+            echo "Injected RAZORPAY_KEY_ID from GitHub secret."
           fi
 
       - name: Grant execute permission for gradlew

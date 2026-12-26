@@ -1,5 +1,8 @@
 package com.example
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -59,6 +62,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.InterestStatus
+import com.example.data.RazorpayEvent
+import com.example.data.RazorpayHelper
 import com.example.data.SaanjhikaRepository
 import com.example.data.UiState
 import com.example.data.signOutSafely
@@ -74,8 +79,10 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.razorpay.PaymentData
+import com.razorpay.PaymentResultWithDataListener
 
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -85,7 +92,27 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onPaymentSuccess(razorpayPaymentId: String?, paymentData: PaymentData?) {
+        RazorpayHelper.dispatchSuccess(razorpayPaymentId, paymentData)
+    }
+
+    override fun onPaymentError(errorCode: Int, response: String?, paymentData: PaymentData?) {
+        RazorpayHelper.dispatchError(errorCode, response, paymentData)
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) {
+            RazorpayHelper.clearPendingSession()
+        }
+        super.onDestroy()
+    }
 }
+
+private fun Context.findActivity(): Activity? =
+    generateSequence(this) { (it as? ContextWrapper)?.baseContext }
+        .filterIsInstance<Activity>()
+        .firstOrNull()
 
 private data class NavDestination(
     val labelRes: Int,
@@ -167,6 +194,7 @@ private fun SaanjhikaMainShell(
     val sharedContactsCache by viewModel.sharedContactsCache.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
     val bannerMessage by viewModel.bannerMessage.collectAsStateWithLifecycle()
+    val razorpayEvent by RazorpayHelper.lastEvent.collectAsStateWithLifecycle()
 
     val myProfile = (myProfileState as? UiState.Success)?.data
     val myContact = (myContactState as? UiState.Success)?.data
@@ -186,6 +214,22 @@ private fun SaanjhikaMainShell(
         if (msg != null) {
             snackbarHostState.showSnackbar(msg)
             viewModel.clearBanner()
+        }
+    }
+
+    LaunchedEffect(razorpayEvent) {
+        val event = razorpayEvent ?: return@LaunchedEffect
+        RazorpayHelper.consumeEvent()
+        when (event) {
+            is RazorpayEvent.Success -> {
+                viewModel.confirmRazorpayPayment(event.plan, event.paymentId, event.isTestMode)
+            }
+            is RazorpayEvent.Cancelled -> {
+                viewModel.showMessage("Payment cancelled — no money was deducted.")
+            }
+            is RazorpayEvent.Failed -> {
+                viewModel.showMessage(event.message)
+            }
         }
     }
 
@@ -330,7 +374,30 @@ private fun SaanjhikaMainShell(
                             account = myAccount,
                             trialDaysLeft = viewModel.trialDaysRemaining(myAccount),
                             isSaving = isSaving,
-                            onSelectPlan = viewModel::selectPlan
+                            razorpayMode = RazorpayHelper.currentMode(),
+                            onSelectPlan = { plan ->
+                                if (plan.amountInPaise > 0L && RazorpayHelper.isConfigured()) {
+                                    val activity = context.findActivity()
+                                    if (activity == null) {
+                                        viewModel.showMessage("Unable to open Razorpay checkout right now.")
+                                    } else {
+                                        RazorpayHelper.startCheckout(
+                                            activity = activity,
+                                            plan = plan,
+                                            userId = currentUserId,
+                                            userName = myProfile?.displayName?.ifEmpty { userDisplayName } ?: userDisplayName,
+                                            userEmail = myContact?.email?.ifEmpty { userEmail } ?: userEmail,
+                                            userPhone = myContact?.phone.orEmpty()
+                                        ).onFailure { err ->
+                                            viewModel.showMessage(
+                                                err.localizedMessage ?: "Could not start Razorpay checkout."
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    viewModel.selectPlan(plan)
+                                }
+                            }
                         )
                         else -> ProfileScreen(
                             currentUserId = currentUserId,

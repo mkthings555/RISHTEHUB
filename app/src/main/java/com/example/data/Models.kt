@@ -60,12 +60,17 @@ enum class ContactPref(val label: String) {
     }
 }
 
-enum class PlanCode(val title: String, val badgeLabel: String, val priceLabel: String) {
-    TRIAL_7D("7-Day Free Trial", "Trial", "₹0"),
-    FIRST_MONTH_59("First Month Intro", "₹59 Intro", "₹59"),
-    STANDARD_129("Monthly Heritage", "Monthly", "₹129/mo"),
-    YEARLY_999("Annual Royal Plan", "Royal Yearly", "₹999/yr"),
-    EXPIRED("Free Explorer", "Free", "₹0");
+enum class PlanCode(
+    val title: String,
+    val badgeLabel: String,
+    val priceLabel: String,
+    val amountInPaise: Long
+) {
+    TRIAL_7D("7-Day Free Trial", "Trial", "₹0", 0L),
+    FIRST_MONTH_59("First Month Intro", "₹59 Intro", "₹59", 5900L),
+    STANDARD_129("Monthly Heritage", "Monthly", "₹129/mo", 12900L),
+    YEARLY_999("Annual Royal Plan", "Royal Yearly", "₹999/yr", 99900L),
+    EXPIRED("Free Explorer", "Free", "₹0", 0L);
 
     companion object {
         fun safeParse(raw: String?): PlanCode =

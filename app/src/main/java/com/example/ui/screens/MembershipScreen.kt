@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -45,16 +49,20 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.AccountSubscription
 import com.example.data.PlanCode
+import com.example.data.RazorpayMode
 import com.example.ui.components.BadgeChip
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MembershipScreen(
     account: AccountSubscription?,
     trialDaysLeft: Int,
     isSaving: Boolean,
+    razorpayMode: RazorpayMode,
     onSelectPlan: (PlanCode) -> Unit
 ) {
     val activePlan = PlanCode.safeParse(account?.planCode)
+    val isRazorpayReady = razorpayMode != RazorpayMode.NOT_CONFIGURED
     val bannerPreview = if (LocalInspectionMode.current) {
         painterResource(R.drawable.img_phulkari_banner)
     } else null
@@ -177,29 +185,101 @@ fun MembershipScreen(
             }
         }
 
-        // Honest Preview Disclosure Banner
+        // Razorpay Payment Status & Accepted Methods Banner
         item {
+            val badgeLabel = when (razorpayMode) {
+                RazorpayMode.LIVE -> "Razorpay Live"
+                RazorpayMode.TEST -> "Razorpay Test Mode"
+                RazorpayMode.NOT_CONFIGURED -> "Preview Mode"
+            }
+            val noticeRes = when (razorpayMode) {
+                RazorpayMode.LIVE -> R.string.razorpay_live_notice
+                RazorpayMode.TEST -> R.string.razorpay_test_notice
+                RazorpayMode.NOT_CONFIGURED -> R.string.demo_payment_notice
+            }
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(
-                        Icons.Outlined.Info,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isRazorpayReady) Icons.Rounded.VerifiedUser else Icons.Outlined.Info,
+                                contentDescription = null,
+                                tint = if (isRazorpayReady) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Secured by Razorpay",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        BadgeChip(
+                            label = badgeLabel,
+                            containerColor = when (razorpayMode) {
+                                RazorpayMode.LIVE -> MaterialTheme.colorScheme.tertiaryContainer
+                                RazorpayMode.TEST -> MaterialTheme.colorScheme.secondaryContainer
+                                RazorpayMode.NOT_CONFIGURED -> MaterialTheme.colorScheme.surfaceVariant
+                            },
+                            contentColor = when (razorpayMode) {
+                                RazorpayMode.LIVE -> MaterialTheme.colorScheme.onTertiaryContainer
+                                RazorpayMode.TEST -> MaterialTheme.colorScheme.onSecondaryContainer
+                                RazorpayMode.NOT_CONFIGURED -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
                     Text(
-                        text = stringResource(R.string.demo_payment_notice),
+                        text = stringResource(noticeRes),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("UPI", "GPay", "PhonePe", "Cards", "NetBanking").forEach { method ->
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.surfaceVariant
+                            ) {
+                                Text(
+                                    text = method,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                    val lastNote = account?.demoModeNote.orEmpty()
+                    if (lastNote.startsWith("Razorpay")) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = lastNote,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -220,6 +300,8 @@ fun MembershipScreen(
                 isSelected = activePlan == PlanCode.TRIAL_7D,
                 highlightBadge = "$trialDaysLeft days left",
                 isPrimaryAccent = false,
+                ctaLabel = "Switch to Free Trial",
+                showLockIcon = false,
                 enabled = !isSaving,
                 testTag = "plan_trial_7d",
                 onClick = { onSelectPlan(PlanCode.TRIAL_7D) }
@@ -241,6 +323,8 @@ fun MembershipScreen(
                 isSelected = activePlan == PlanCode.FIRST_MONTH_59,
                 highlightBadge = "54% Off 1st Month",
                 isPrimaryAccent = true,
+                ctaLabel = if (isRazorpayReady) "Pay ₹59 with Razorpay" else "Select Preview Plan",
+                showLockIcon = isRazorpayReady,
                 enabled = !isSaving,
                 testTag = "plan_first_month_59",
                 onClick = { onSelectPlan(PlanCode.FIRST_MONTH_59) }
@@ -262,6 +346,8 @@ fun MembershipScreen(
                 isSelected = activePlan == PlanCode.STANDARD_129,
                 highlightBadge = null,
                 isPrimaryAccent = false,
+                ctaLabel = if (isRazorpayReady) "Pay ₹129 with Razorpay" else "Select Preview Plan",
+                showLockIcon = isRazorpayReady,
                 enabled = !isSaving,
                 testTag = "plan_standard_129",
                 onClick = { onSelectPlan(PlanCode.STANDARD_129) }
@@ -283,6 +369,8 @@ fun MembershipScreen(
                 isSelected = activePlan == PlanCode.YEARLY_999,
                 highlightBadge = "Best Value • Save 35%",
                 isPrimaryAccent = true,
+                ctaLabel = if (isRazorpayReady) "Pay ₹999 with Razorpay" else "Select Preview Plan",
+                showLockIcon = isRazorpayReady,
                 enabled = !isSaving,
                 testTag = "plan_yearly_999",
                 onClick = { onSelectPlan(PlanCode.YEARLY_999) }
@@ -341,6 +429,8 @@ private fun PlanOptionCard(
     isSelected: Boolean,
     highlightBadge: String?,
     isPrimaryAccent: Boolean,
+    ctaLabel: String,
+    showLockIcon: Boolean,
     enabled: Boolean,
     testTag: String,
     onClick: () -> Unit
@@ -451,7 +541,15 @@ private fun PlanOptionCard(
                         .height(48.dp)
                         .testTag(testTag)
                 ) {
-                    Text("Select Preview Plan")
+                    if (showLockIcon) {
+                        Icon(
+                            Icons.Rounded.Lock,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(ctaLabel)
                 }
             }
         }

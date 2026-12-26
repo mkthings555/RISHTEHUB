@@ -376,6 +376,73 @@ class SaanjhikaRepository(
         }
     }
 
+    /**
+     * Records a completed Razorpay Checkout payment against the authenticated user's
+     * private account record and syncs their crown badge on the public profile.
+     * Note: Uses the existing bounded demoModeNote field so deployed Firestore rules stay intact.
+     * Production launches should verify razorpay_signature on a backend before granting paid access.
+     */
+    suspend fun recordRazorpayPlanPurchase(
+        plan: PlanCode,
+        paymentId: String,
+        isTestMode: Boolean,
+        hasProfile: Boolean
+    ): Result<Unit> {
+        val path = "users/${auth.currentUser?.uid ?: "unauth"}/private/account"
+        return try {
+            val uid = requireUid()
+            val ref = db.collection("users").document(uid)
+                .collection("private").document("account")
+            val snap = ref.get().await()
+            val safePayId = paymentId.trim().replace(Regex("[^a-zA-Z0-9_]"), "").take(40)
+            val modeLabel = if (isTestMode) "TEST" else "LIVE"
+            val receiptNote = "Razorpay $modeLabel paid ($safePayId) • server verify pending".take(120)
+            val months = if (plan == PlanCode.STANDARD_129) 1L else 0L
+            if (snap.exists()) {
+                ref.update(
+                    mapOf(
+                        "planCode" to plan.name,
+                        "monthsCompleted" to months,
+                        "planStartedAt" to FieldValue.serverTimestamp(),
+                        "autoRenew" to false,
+                        "demoModeNote" to receiptNote,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                ref.set(
+                    mapOf(
+                        "userId" to uid,
+                        "planCode" to plan.name,
+                        "monthsCompleted" to months,
+                        "trialStartedAt" to FieldValue.serverTimestamp(),
+                        "planStartedAt" to FieldValue.serverTimestamp(),
+                        "autoRenew" to false,
+                        "contactViewsUsed" to 0L,
+                        "demoModeNote" to receiptNote,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            if (hasProfile) {
+                db.collection("profiles").document(uid)
+                    .update(
+                        mapOf(
+                            "membershipBadge" to MembershipBadge.fromPlan(plan).name,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun toggleShortlist(candidate: PublicProfile, isCurrentlySaved: Boolean): Result<Unit> {
         val targetId = candidate.userId.ifEmpty { candidate.id }
         val path = "users/${auth.currentUser?.uid ?: "unauth"}/shortlist/$targetId"

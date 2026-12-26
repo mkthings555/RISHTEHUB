@@ -213,8 +213,8 @@ fun PrivacyPolicyDialog(
                     body = "You can delete your profile, private contact vault, shortlist, blocked list, and mutual interest records anytime using Delete My Account in Profile → Safety & Legal."
                 )
                 PolicySection(
-                    title = "6. Membership Preview",
-                    body = "Pricing tiers (7-day trial, ₹59 first month, ₹129/mo, ₹999/yr) currently operate in demo preview mode with zero real billing charges."
+                    title = "6. Membership & Razorpay Payments",
+                    body = "RishteHub supports Razorpay Checkout (UPI, Cards, NetBanking) when configured. Payment processing is handled directly by Razorpay over encrypted HTTPS; RishteHub never stores your card, CVV, or UPI PIN. When unconfigured, plans operate in free preview mode."
                 )
             }
         },

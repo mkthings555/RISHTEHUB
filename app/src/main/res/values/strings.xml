@@ -9,7 +9,9 @@
     <string name="nav_profile">Profile</string>
     <string name="trial_banner_title">7-Day Free Trial Active</string>
     <string name="pricing_summary">Free for 7 days • ₹59 first month • ₹129/mo after • ₹999/yr</string>
-    <string name="demo_payment_notice">Demo Membership Preview — No real charge is processed.</string>
+    <string name="demo_payment_notice">Demo Membership Preview — Add your RAZORPAY_KEY_ID in AI Studio Secrets to enable Razorpay Checkout.</string>
+    <string name="razorpay_test_notice">Razorpay Test Mode active — test payments do not deduct real money. Add backend signature verification before live production billing.</string>
+    <string name="razorpay_live_notice">Razorpay Checkout enabled — UPI, Cards &amp; NetBanking supported. Enroll in Google Play Alternative Billing for Play Store compliance.</string>
     <string name="sample_badge">Sample Preview</string>
     <string name="privacy_shield_note">Phone and email stay private in your isolated vault and are shared only when you accept a match and approve sharing.</string>
     <string name="content_desc_hero_welcome">Indian heritage palace courtyard at golden twilight</string>
