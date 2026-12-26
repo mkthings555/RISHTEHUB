@@ -64,17 +64,20 @@ enum class PlanCode(
     val title: String,
     val badgeLabel: String,
     val priceLabel: String,
-    val amountInPaise: Long
+    val playProductId: String?
 ) {
-    TRIAL_7D("7-Day Free Trial", "Trial", "₹0", 0L),
-    FIRST_MONTH_59("First Month Intro", "₹59 Intro", "₹59", 5900L),
-    STANDARD_129("Monthly Heritage", "Monthly", "₹129/mo", 12900L),
-    YEARLY_999("Annual Royal Plan", "Royal Yearly", "₹999/yr", 99900L),
-    EXPIRED("Free Explorer", "Free", "₹0", 0L);
+    TRIAL_7D("7-Day Free Trial", "Trial", "₹0", null),
+    FIRST_MONTH_59("First Month Intro", "₹59 Intro", "₹59", "rishtehub_intro_59"),
+    STANDARD_129("Monthly Heritage", "Monthly", "₹129/mo", "rishtehub_monthly_129"),
+    YEARLY_999("Annual Royal Plan", "Royal Yearly", "₹999/yr", "rishtehub_yearly_999"),
+    EXPIRED("Free Explorer", "Free", "₹0", null);
 
     companion object {
         fun safeParse(raw: String?): PlanCode =
             entries.firstOrNull { it.name == raw } ?: TRIAL_7D
+
+        fun fromPlayProductId(productId: String): PlanCode? =
+            entries.firstOrNull { it.playProductId == productId }
     }
 }
 

@@ -213,8 +213,8 @@ fun PrivacyPolicyDialog(
                     body = "You can delete your profile, private contact vault, shortlist, blocked list, and mutual interest records anytime using Delete My Account in Profile → Safety & Legal."
                 )
                 PolicySection(
-                    title = "6. Membership & Razorpay Payments",
-                    body = "RishteHub supports Razorpay Checkout (UPI, Cards, NetBanking) when configured. Payment processing is handled directly by Razorpay over encrypted HTTPS; RishteHub never stores your card, CVV, or UPI PIN. When unconfigured, plans operate in free preview mode."
+                    title = "6. Membership & Google Play Billing",
+                    body = "RishteHub subscriptions are processed securely through Google Play Billing (supporting UPI, GPay, PhonePe, Cards, and Play Balance in India). RishteHub never sees or stores your card or UPI PIN. Manage or cancel anytime in Google Play Subscriptions."
                 )
             }
         },

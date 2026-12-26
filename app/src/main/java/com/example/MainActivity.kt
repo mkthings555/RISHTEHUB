@@ -62,8 +62,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.InterestStatus
-import com.example.data.RazorpayEvent
-import com.example.data.RazorpayHelper
+import com.example.data.PlayBillingEvent
+import com.example.data.PlayBillingManager
 import com.example.data.SaanjhikaRepository
 import com.example.data.UiState
 import com.example.data.signOutSafely
@@ -79,10 +79,8 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
-import com.razorpay.PaymentData
-import com.razorpay.PaymentResultWithDataListener
 
-class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
+class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -91,21 +89,6 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
                 AppContent()
             }
         }
-    }
-
-    override fun onPaymentSuccess(razorpayPaymentId: String?, paymentData: PaymentData?) {
-        RazorpayHelper.dispatchSuccess(razorpayPaymentId, paymentData)
-    }
-
-    override fun onPaymentError(errorCode: Int, response: String?, paymentData: PaymentData?) {
-        RazorpayHelper.dispatchError(errorCode, response, paymentData)
-    }
-
-    override fun onDestroy() {
-        if (isFinishing) {
-            RazorpayHelper.clearPendingSession()
-        }
-        super.onDestroy()
     }
 }
 
@@ -193,8 +176,16 @@ private fun SaanjhikaMainShell(
     val selectedProfile by viewModel.selectedProfile.collectAsStateWithLifecycle()
     val sharedContactsCache by viewModel.sharedContactsCache.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
+    val billingManager = remember(context) { PlayBillingManager(context) }
+    DisposableEffect(billingManager) {
+        billingManager.start()
+        onDispose { billingManager.endConnection() }
+    }
+    val billingStatus by billingManager.status.collectAsStateWithLifecycle()
+    val billingPrices by billingManager.formattedPrices.collectAsStateWithLifecycle()
+    val billingEvent by billingManager.event.collectAsStateWithLifecycle()
+
     val bannerMessage by viewModel.bannerMessage.collectAsStateWithLifecycle()
-    val razorpayEvent by RazorpayHelper.lastEvent.collectAsStateWithLifecycle()
 
     val myProfile = (myProfileState as? UiState.Success)?.data
     val myContact = (myContactState as? UiState.Success)?.data
@@ -217,19 +208,23 @@ private fun SaanjhikaMainShell(
         }
     }
 
-    LaunchedEffect(razorpayEvent) {
-        val event = razorpayEvent ?: return@LaunchedEffect
-        RazorpayHelper.consumeEvent()
+    LaunchedEffect(billingEvent) {
+        val event = billingEvent ?: return@LaunchedEffect
+        billingManager.consumeEvent()
         when (event) {
-            is RazorpayEvent.Success -> {
-                viewModel.confirmRazorpayPayment(event.plan, event.paymentId, event.isTestMode)
+            is PlayBillingEvent.Purchased -> {
+                viewModel.confirmPlayBillingPurchase(event.plan, event.orderId, event.isRestore)
             }
-            is RazorpayEvent.Cancelled -> {
-                viewModel.showMessage("Payment cancelled — no money was deducted.")
+            is PlayBillingEvent.Pending -> {
+                viewModel.showMessage(
+                    "Payment pending in Google Play for ${event.plan.title}. Your plan activates once confirmed."
+                )
             }
-            is RazorpayEvent.Failed -> {
-                viewModel.showMessage(event.message)
+            is PlayBillingEvent.Cancelled -> {
+                viewModel.showMessage("Purchase cancelled — no money was charged.")
             }
+            is PlayBillingEvent.Info -> viewModel.showMessage(event.message)
+            is PlayBillingEvent.Error -> viewModel.showMessage(event.message)
         }
     }
 
@@ -374,25 +369,21 @@ private fun SaanjhikaMainShell(
                             account = myAccount,
                             trialDaysLeft = viewModel.trialDaysRemaining(myAccount),
                             isSaving = isSaving,
-                            razorpayMode = RazorpayHelper.currentMode(),
+                            billingStatus = billingStatus,
+                            playFormattedPrices = billingPrices,
+                            onRestorePurchases = billingManager::restorePurchases,
                             onSelectPlan = { plan ->
-                                if (plan.amountInPaise > 0L && RazorpayHelper.isConfigured()) {
+                                if (plan.playProductId != null && billingManager.isPlanReady(plan)) {
                                     val activity = context.findActivity()
                                     if (activity == null) {
-                                        viewModel.showMessage("Unable to open Razorpay checkout right now.")
+                                        viewModel.showMessage("Unable to open Google Play Billing right now.")
                                     } else {
-                                        RazorpayHelper.startCheckout(
-                                            activity = activity,
-                                            plan = plan,
-                                            userId = currentUserId,
-                                            userName = myProfile?.displayName?.ifEmpty { userDisplayName } ?: userDisplayName,
-                                            userEmail = myContact?.email?.ifEmpty { userEmail } ?: userEmail,
-                                            userPhone = myContact?.phone.orEmpty()
-                                        ).onFailure { err ->
-                                            viewModel.showMessage(
-                                                err.localizedMessage ?: "Could not start Razorpay checkout."
-                                            )
-                                        }
+                                        billingManager.launchSubscription(activity, plan)
+                                            .onFailure { err ->
+                                                viewModel.showMessage(
+                                                    err.localizedMessage ?: "Could not start Google Play checkout."
+                                                )
+                                            }
                                     }
                                 } else {
                                     viewModel.selectPlan(plan)

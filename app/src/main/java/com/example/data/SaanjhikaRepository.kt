@@ -377,15 +377,13 @@ class SaanjhikaRepository(
     }
 
     /**
-     * Records a completed Razorpay Checkout payment against the authenticated user's
-     * private account record and syncs their crown badge on the public profile.
-     * Note: Uses the existing bounded demoModeNote field so deployed Firestore rules stay intact.
-     * Production launches should verify razorpay_signature on a backend before granting paid access.
+     * Records an acknowledged Google Play Billing subscription against the authenticated
+     * user's private account record and syncs their crown badge on the public profile.
+     * Reuses the existing bounded demoModeNote field so deployed Firestore rules stay intact.
      */
-    suspend fun recordRazorpayPlanPurchase(
+    suspend fun recordPlayBillingPurchase(
         plan: PlanCode,
-        paymentId: String,
-        isTestMode: Boolean,
+        orderId: String,
         hasProfile: Boolean
     ): Result<Unit> {
         val path = "users/${auth.currentUser?.uid ?: "unauth"}/private/account"
@@ -394,9 +392,8 @@ class SaanjhikaRepository(
             val ref = db.collection("users").document(uid)
                 .collection("private").document("account")
             val snap = ref.get().await()
-            val safePayId = paymentId.trim().replace(Regex("[^a-zA-Z0-9_]"), "").take(40)
-            val modeLabel = if (isTestMode) "TEST" else "LIVE"
-            val receiptNote = "Razorpay $modeLabel paid ($safePayId) • server verify pending".take(120)
+            val safeOrderId = orderId.trim().replace(Regex("[^a-zA-Z0-9._-]"), "").take(48)
+            val receiptNote = "Google Play active ($safeOrderId)".take(120)
             val months = if (plan == PlanCode.STANDARD_129) 1L else 0L
             if (snap.exists()) {
                 ref.update(
@@ -404,7 +401,7 @@ class SaanjhikaRepository(
                         "planCode" to plan.name,
                         "monthsCompleted" to months,
                         "planStartedAt" to FieldValue.serverTimestamp(),
-                        "autoRenew" to false,
+                        "autoRenew" to true,
                         "demoModeNote" to receiptNote,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
@@ -417,7 +414,7 @@ class SaanjhikaRepository(
                         "monthsCompleted" to months,
                         "trialStartedAt" to FieldValue.serverTimestamp(),
                         "planStartedAt" to FieldValue.serverTimestamp(),
-                        "autoRenew" to false,
+                        "autoRenew" to true,
                         "contactViewsUsed" to 0L,
                         "demoModeNote" to receiptNote,
                         "createdAt" to FieldValue.serverTimestamp(),

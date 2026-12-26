@@ -221,19 +221,22 @@ class SaanjhikaViewModel(
         }
     }
 
-    fun confirmRazorpayPayment(plan: PlanCode, paymentId: String, isTestMode: Boolean) {
+    fun confirmPlayBillingPurchase(plan: PlanCode, orderId: String, isRestore: Boolean) {
         val hasProfile = (myProfileState.value as? UiState.Success)?.data != null
         viewModelScope.launch {
             _isSaving.value = true
-            val res = repository.recordRazorpayPlanPurchase(plan, paymentId, isTestMode, hasProfile)
+            val res = repository.recordPlayBillingPurchase(plan, orderId, hasProfile)
             _isSaving.value = false
-            val modeTag = if (isTestMode) " (Test Mode)" else ""
             res.onSuccess {
-                _bannerMessage.value = "${plan.title} activated via Razorpay$modeTag! ID: $paymentId"
+                _bannerMessage.value = if (isRestore) {
+                    "${plan.title} restored from Google Play! Order: $orderId"
+                } else {
+                    "${plan.title} activated via Google Play! Order: $orderId"
+                }
             }.onFailure { err ->
                 _bannerMessage.value = friendlyFirestoreMessage(
                     err,
-                    "Payment received ($paymentId), but could not update your plan. Please contact support."
+                    "Subscription verified ($orderId), but could not sync your profile yet. Tap Restore Purchases to retry."
                 )
             }
         }

@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Button
@@ -49,7 +50,7 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.AccountSubscription
 import com.example.data.PlanCode
-import com.example.data.RazorpayMode
+import com.example.data.PlayBillingStatus
 import com.example.ui.components.BadgeChip
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -58,11 +59,13 @@ fun MembershipScreen(
     account: AccountSubscription?,
     trialDaysLeft: Int,
     isSaving: Boolean,
-    razorpayMode: RazorpayMode,
+    billingStatus: PlayBillingStatus,
+    playFormattedPrices: Map<PlanCode, String>,
+    onRestorePurchases: () -> Unit,
     onSelectPlan: (PlanCode) -> Unit
 ) {
     val activePlan = PlanCode.safeParse(account?.planCode)
-    val isRazorpayReady = razorpayMode != RazorpayMode.NOT_CONFIGURED
+    val isPlayReady = billingStatus == PlayBillingStatus.READY
     val bannerPreview = if (LocalInspectionMode.current) {
         painterResource(R.drawable.img_phulkari_banner)
     } else null
@@ -185,17 +188,19 @@ fun MembershipScreen(
             }
         }
 
-        // Razorpay Payment Status & Accepted Methods Banner
+        // Google Play Billing Status, Accepted Methods & Restore Card
         item {
-            val badgeLabel = when (razorpayMode) {
-                RazorpayMode.LIVE -> "Razorpay Live"
-                RazorpayMode.TEST -> "Razorpay Test Mode"
-                RazorpayMode.NOT_CONFIGURED -> "Preview Mode"
+            val badgeLabel = when (billingStatus) {
+                PlayBillingStatus.READY -> "Play Billing Live"
+                PlayBillingStatus.PRODUCTS_NOT_CREATED -> "Setup Pending"
+                PlayBillingStatus.CONNECTING -> "Connecting…"
+                PlayBillingStatus.UNAVAILABLE -> "Preview Mode"
             }
-            val noticeRes = when (razorpayMode) {
-                RazorpayMode.LIVE -> R.string.razorpay_live_notice
-                RazorpayMode.TEST -> R.string.razorpay_test_notice
-                RazorpayMode.NOT_CONFIGURED -> R.string.demo_payment_notice
+            val noticeRes = when (billingStatus) {
+                PlayBillingStatus.READY -> R.string.billing_ready_notice
+                PlayBillingStatus.PRODUCTS_NOT_CREATED,
+                PlayBillingStatus.CONNECTING -> R.string.billing_setup_notice
+                PlayBillingStatus.UNAVAILABLE -> R.string.billing_unavailable_notice
             }
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -217,28 +222,30 @@ fun MembershipScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
-                                imageVector = if (isRazorpayReady) Icons.Rounded.VerifiedUser else Icons.Outlined.Info,
+                                imageVector = if (isPlayReady) Icons.Rounded.VerifiedUser else Icons.Outlined.Info,
                                 contentDescription = null,
-                                tint = if (isRazorpayReady) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                                tint = if (isPlayReady) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = "Secured by Razorpay",
+                                text = "Google Play Billing",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                         }
                         BadgeChip(
                             label = badgeLabel,
-                            containerColor = when (razorpayMode) {
-                                RazorpayMode.LIVE -> MaterialTheme.colorScheme.tertiaryContainer
-                                RazorpayMode.TEST -> MaterialTheme.colorScheme.secondaryContainer
-                                RazorpayMode.NOT_CONFIGURED -> MaterialTheme.colorScheme.surfaceVariant
+                            containerColor = when (billingStatus) {
+                                PlayBillingStatus.READY -> MaterialTheme.colorScheme.tertiaryContainer
+                                PlayBillingStatus.PRODUCTS_NOT_CREATED,
+                                PlayBillingStatus.CONNECTING -> MaterialTheme.colorScheme.secondaryContainer
+                                PlayBillingStatus.UNAVAILABLE -> MaterialTheme.colorScheme.surfaceVariant
                             },
-                            contentColor = when (razorpayMode) {
-                                RazorpayMode.LIVE -> MaterialTheme.colorScheme.onTertiaryContainer
-                                RazorpayMode.TEST -> MaterialTheme.colorScheme.onSecondaryContainer
-                                RazorpayMode.NOT_CONFIGURED -> MaterialTheme.colorScheme.onSurfaceVariant
+                            contentColor = when (billingStatus) {
+                                PlayBillingStatus.READY -> MaterialTheme.colorScheme.onTertiaryContainer
+                                PlayBillingStatus.PRODUCTS_NOT_CREATED,
+                                PlayBillingStatus.CONNECTING -> MaterialTheme.colorScheme.onSecondaryContainer
+                                PlayBillingStatus.UNAVAILABLE -> MaterialTheme.colorScheme.onSurfaceVariant
                             }
                         )
                     }
@@ -251,7 +258,7 @@ fun MembershipScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        listOf("UPI", "GPay", "PhonePe", "Cards", "NetBanking").forEach { method ->
+                        listOf("UPI", "GPay", "PhonePe", "Cards", "Play Balance").forEach { method ->
                             Surface(
                                 shape = RoundedCornerShape(50),
                                 color = MaterialTheme.colorScheme.surfaceVariant
@@ -266,7 +273,7 @@ fun MembershipScreen(
                         }
                     }
                     val lastNote = account?.demoModeNote.orEmpty()
-                    if (lastNote.startsWith("Razorpay")) {
+                    if (lastNote.startsWith("Google Play")) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
@@ -279,6 +286,23 @@ fun MembershipScreen(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                             )
                         }
+                    }
+                    OutlinedButton(
+                        onClick = onRestorePurchases,
+                        enabled = !isSaving,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("restore_purchases_button")
+                    ) {
+                        Icon(
+                            Icons.Rounded.Restore,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Restore Google Play Purchases")
                     }
                 }
             }
@@ -309,9 +333,11 @@ fun MembershipScreen(
         }
 
         item {
+            val introPrice = playFormattedPrices[PlanCode.FIRST_MONTH_59] ?: "₹59"
+            val introReady = playFormattedPrices.containsKey(PlanCode.FIRST_MONTH_59)
             PlanOptionCard(
                 title = "First Month Introductory",
-                price = "₹59",
+                price = introPrice,
                 cadence = "1st month • then ₹129/mo",
                 subtitle = "Special welcome rate for your first 30 days. Continues at ₹129/month from month 2 onwards.",
                 features = listOf(
@@ -323,8 +349,8 @@ fun MembershipScreen(
                 isSelected = activePlan == PlanCode.FIRST_MONTH_59,
                 highlightBadge = "54% Off 1st Month",
                 isPrimaryAccent = true,
-                ctaLabel = if (isRazorpayReady) "Pay ₹59 with Razorpay" else "Select Preview Plan",
-                showLockIcon = isRazorpayReady,
+                ctaLabel = if (introReady) "Subscribe $introPrice • Google Play" else "Select Preview Plan",
+                showLockIcon = introReady,
                 enabled = !isSaving,
                 testTag = "plan_first_month_59",
                 onClick = { onSelectPlan(PlanCode.FIRST_MONTH_59) }
@@ -332,9 +358,11 @@ fun MembershipScreen(
         }
 
         item {
+            val monthlyPrice = playFormattedPrices[PlanCode.STANDARD_129] ?: "₹129"
+            val monthlyReady = playFormattedPrices.containsKey(PlanCode.STANDARD_129)
             PlanOptionCard(
                 title = "Monthly Heritage Plan",
-                price = "₹129",
+                price = monthlyPrice,
                 cadence = "per month (month 2+)",
                 subtitle = "Flexible ongoing monthly membership with full advance matchmaking features and cancel anytime.",
                 features = listOf(
@@ -346,8 +374,8 @@ fun MembershipScreen(
                 isSelected = activePlan == PlanCode.STANDARD_129,
                 highlightBadge = null,
                 isPrimaryAccent = false,
-                ctaLabel = if (isRazorpayReady) "Pay ₹129 with Razorpay" else "Select Preview Plan",
-                showLockIcon = isRazorpayReady,
+                ctaLabel = if (monthlyReady) "Subscribe $monthlyPrice • Google Play" else "Select Preview Plan",
+                showLockIcon = monthlyReady,
                 enabled = !isSaving,
                 testTag = "plan_standard_129",
                 onClick = { onSelectPlan(PlanCode.STANDARD_129) }
@@ -355,9 +383,11 @@ fun MembershipScreen(
         }
 
         item {
+            val yearlyPrice = playFormattedPrices[PlanCode.YEARLY_999] ?: "₹999"
+            val yearlyReady = playFormattedPrices.containsKey(PlanCode.YEARLY_999)
             PlanOptionCard(
                 title = "Annual Royal Plan",
-                price = "₹999",
+                price = yearlyPrice,
                 cadence = "per year (~₹83/mo)",
                 subtitle = "Our best value for serious families — a full year of heritage matchmaking with gold Royal status.",
                 features = listOf(
@@ -369,8 +399,8 @@ fun MembershipScreen(
                 isSelected = activePlan == PlanCode.YEARLY_999,
                 highlightBadge = "Best Value • Save 35%",
                 isPrimaryAccent = true,
-                ctaLabel = if (isRazorpayReady) "Pay ₹999 with Razorpay" else "Select Preview Plan",
-                showLockIcon = isRazorpayReady,
+                ctaLabel = if (yearlyReady) "Subscribe $yearlyPrice • Google Play" else "Select Preview Plan",
+                showLockIcon = yearlyReady,
                 enabled = !isSaving,
                 testTag = "plan_yearly_999",
                 onClick = { onSelectPlan(PlanCode.YEARLY_999) }
